@@ -1,0 +1,133 @@
+// Test database schema
+// This is a copy of the main schema but with test-specific configurations
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../node_modules/.prisma/test-client"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("TEST_DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  password  String
+  role      UserRole @default(EMPLOYEE)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  employee Employee?
+
+  @@map("users")
+}
+
+model Employee {
+  id         String  @id @default(cuid())
+  userId     String? @unique
+  name       String
+  baseSalary Decimal @db.Decimal(10, 2)
+  currency   String  @default("USD")
+  taxCode    String  @default("SINGLE")
+  isActive   Boolean @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  // Relations
+  user     User?      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  payslips Payslip[]
+  bankAccount BankAccount?
+
+  @@map("employees")
+}
+
+model BankAccount {
+  id         String   @id @default(cuid())
+  employeeId String   @unique
+  bankName   String
+  accountNumber String
+  routingNumber  String
+  accountType   String   @default("CHECKING")
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  // Relations
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@map("bank_accounts")
+}
+
+model PayrollRun {
+  id          String           @id @default(cuid())
+  periodStart DateTime
+  periodEnd   DateTime
+  status      PayrollRunStatus @default(PENDING)
+  description String?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  // Relations
+  payslips Payslip[]
+
+  @@map("payroll_runs")
+}
+
+model Payslip {
+  id           String   @id @default(cuid())
+  payrollRunId String
+  employeeId   String
+  gross        Decimal  @db.Decimal(10, 2)
+  tax          Decimal  @db.Decimal(10, 2)
+  deductions   Decimal  @db.Decimal(10, 2)
+  net          Decimal  @db.Decimal(10, 2)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  // Relations
+  payrollRun PayrollRun @relation(fields: [payrollRunId], references: [id], onDelete: Cascade)
+  employee   Employee   @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  payments   Payment[]
+
+  @@map("payslips")
+}
+
+model Payment {
+  id           String        @id @default(cuid())
+  payslipId    String
+  status       PaymentStatus @default(PENDING)
+  amount       Decimal       @db.Decimal(10, 2)
+  providerRef  String?
+  errorMessage String?
+  attemptedAt  DateTime      @default(now())
+  completedAt  DateTime?
+
+  // Relations
+  payslip Payslip @relation(fields: [payslipId], references: [id], onDelete: Cascade)
+
+  @@map("payments")
+}
+
+enum UserRole {
+  ADMIN
+  HR
+  EMPLOYEE
+}
+
+enum PayrollRunStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+enum PaymentStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}

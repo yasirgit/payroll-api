@@ -1,0 +1,161 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ADMIN
+  HR
+  EMPLOYEE
+}
+
+enum PayrollRunStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+enum PaymentStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  role         UserRole @default(EMPLOYEE)
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  employee     Employee?
+  auditLogs    AuditLog[]
+
+  @@map("users")
+}
+
+model Employee {
+  id         String   @id @default(cuid())
+  userId     String?  @unique @map("user_id")
+  name       String
+  currency   String   @default("USD")
+  baseSalary Decimal  @map("base_salary") @db.Decimal(10, 2)
+  taxCode    String   @map("tax_code")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  user         User?          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  payslips     Payslip[]
+  bankAccounts BankAccount[]
+
+  @@map("employees")
+}
+
+model PayrollRun {
+  id          String            @id @default(cuid())
+  periodStart DateTime          @map("period_start")
+  periodEnd   DateTime          @map("period_end")
+  status      PayrollRunStatus  @default(PENDING)
+  description String?
+  createdAt   DateTime          @default(now()) @map("created_at")
+  updatedAt   DateTime          @updatedAt @map("updated_at")
+
+  // Relations
+  payslips Payslip[]
+
+  @@unique([periodStart, periodEnd])
+  @@index([status, periodStart])
+  @@index([periodStart, periodEnd])
+  @@index([createdAt])
+  @@map("payroll_runs")
+}
+
+model Payslip {
+  id           String   @id @default(cuid())
+  payrollRunId String   @map("payroll_run_id")
+  employeeId   String   @map("employee_id")
+  gross        Decimal  @db.Decimal(10, 2)
+  tax          Decimal  @db.Decimal(10, 2)
+  deductions   Decimal  @db.Decimal(10, 2)
+  net          Decimal  @db.Decimal(10, 2)
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  payrollRun PayrollRun @relation(fields: [payrollRunId], references: [id], onDelete: Cascade)
+  employee   Employee   @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  payments   Payment[]
+
+  @@unique([payrollRunId, employeeId])
+  @@index([employeeId, createdAt])
+  @@index([payrollRunId, createdAt])
+  @@index([createdAt])
+  @@map("payslips")
+}
+
+model Payment {
+  id           String        @id @default(cuid())
+  payslipId    String        @map("payslip_id")
+  status       PaymentStatus @default(PENDING)
+  providerRef  String?       @map("provider_ref")
+  amount       Decimal       @db.Decimal(10, 2)
+  attemptedAt  DateTime      @map("attempted_at")
+  completedAt  DateTime?     @map("completed_at")
+  errorMessage String?       @map("error_message")
+  retryCount   Int           @default(0) @map("retry_count")
+  createdAt    DateTime      @default(now()) @map("created_at")
+  updatedAt    DateTime      @updatedAt @map("updated_at")
+
+  // Relations
+  payslip Payslip @relation(fields: [payslipId], references: [id], onDelete: Cascade)
+
+  @@map("payments")
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorUserId String  @map("actor_user_id")
+  action     String
+  entity     String
+  entityId   String   @map("entity_id")
+  metadata   Json?
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  // Relations
+  actorUser User @relation(fields: [actorUserId], references: [id], onDelete: Cascade)
+
+  @@index([entity, entityId])
+  @@index([actorUserId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+model BankAccount {
+  id           String   @id @default(cuid())
+  employeeId   String   @map("employee_id")
+  ibanEncrypted String  @map("iban_encrypted")
+  ibanIv       String   @map("iban_iv")
+  ibanTag      String   @map("iban_tag")
+  last4        String
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@map("bank_accounts")
+}
+
